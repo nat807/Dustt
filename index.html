@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Dust Strike</title>
+<meta name="claude:search" content="Mobile touch 3D first-person shooter in a sandy Dust2-style map, similar to Counter-Strike. Move with a floating joystick, swipe to aim, buy weapons and fight bots over rounds. Thai interface, landscape layout.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#1d1a14;color:#fff;font:500 14px 'Chakra Petch',sans-serif}
+canvas{display:block;position:fixed;left:0;top:0;width:100%;height:100%}
+#cross{position:fixed;pointer-events:none}#start{align-items:flex-start;padding-left:6%;background:linear-gradient(90deg,#14130fee 45%,#0000 75%)}.m div{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}.m div button{min-width:56px}
+#ui{position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);pointer-events:none;text-shadow:0 1px 3px #000}
+#ui>*{position:absolute}
+.b{position:absolute;pointer-events:auto;width:54px;height:54px;border-radius:50%;border:2px solid #fff8;background:#0005;color:#fff;font:700 13px 'Chakra Petch',sans-serif;display:flex;align-items:center;justify-content:center}
+.b:active{background:#e8a33daa}
+#top{top:6px;left:50%;transform:translateX(-50%);text-align:center;font-size:18px;white-space:nowrap}
+#stat{left:8px;bottom:6px;font-size:20px}
+#ammo{left:50%;bottom:6px;transform:translateX(-50%);font-size:20px;white-space:nowrap}
+#money{left:8px;top:6px;color:#9fe870;font-size:18px}
+#feed{right:8px;top:6px;text-align:right;font-size:12px}
+#msg{top:24%;width:100%;text-align:center;font-size:22px;color:#ffd37a}
+#cross{left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#5f5;box-shadow:0 -9px #5f5,0 9px #5f5,-9px 0 #5f5,9px 0 #5f5}
+#hurt{inset:0;box-shadow:inset 0 0 90px 30px #c00;opacity:0}
+#joy,#knob{display:none;border-radius:50%;width:110px;height:110px;margin:-55px;border:2px solid #fff6}
+#knob{width:48px;height:48px;margin:-24px;background:#fff8}
+input{user-select:text;-webkit-user-select:text;pointer-events:auto;font:inherit;padding:8px;text-align:center}
+.m{overflow:auto;position:fixed;inset:0;background:#1d1a14e8;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;text-align:center;padding:16px;z-index:5}
+.m button{pointer-events:auto;min-width:240px;padding:10px;background:#e8a33d;color:#1d1a14;border:0;font:700 16px 'Chakra Petch',sans-serif}
+h1{font-size:38px;color:#e8a33d}
+#buy{display:none}
+#rot{display:none;z-index:9}
+@media(orientation:portrait){#rot{display:flex}}
+</style>
+</head>
+<body>
+<div id="cross"></div>
+<div id="ui">
+<div id="hurt"></div><div id="joy"></div><div id="knob"></div>
+<div id="money"></div><div id="top"></div><div id="feed"></div><div id="msg"></div><div id="stat"></div><div id="ammo"></div>
+<button class="b" data-a="fire" style="right:22px;bottom:44px;width:82px;height:82px">ยิง</button>
+<button class="b" data-a="ads" style="right:30px;bottom:140px">เล็ง</button>
+<button class="b" data-a="jump" style="right:118px;bottom:18px">โดด</button>
+<button class="b" data-a="reload" style="right:126px;bottom:88px">R</button>
+<button class="b" data-a="swap" style="right:96px;bottom:156px">สลับ</button>
+<button class="b" data-a="use" id="useb" style="right:200px;bottom:60px">C4</button>
+<button class="b" data-a="he" id="heb" style="right:190px;bottom:130px"></button>
+<button class="b" data-a="smoke" id="smb" style="right:166px;bottom:200px"></button>
+<button class="b" data-a="set" style="left:72px;top:36px">⚙</button>
+<button class="b" data-a="done" id="done" style="left:45%;top:45%;display:none">เสร็จ</button>
+<button class="b" data-a="say" style="left:136px;top:36px">💬</button>
+<button class="b" data-a="mic" id="micb" style="left:200px;top:36px">🔇</button>
+<button class="b" data-a="buy" id="buyb" style="left:8px;top:36px">ซื้อ</button>
+</div>
+<div class="m" id="buy"></div>
+<div class="m" id="start"></div>
+<div class="m" id="rot"><h1>หมุนจอ</h1><p>กรุณาถือโทรศัพท์แนวนอน</p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),R=Math.random,T=THREE;
+const ren=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+ren.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(ren.domElement);
+const scene=new T.Scene();scene.background=new T.Color('#9ec4e0');scene.fog=new T.Fog('#d9c7a0',35,85);
+const cam=new T.PerspectiveCamera(72,1,.05,120);cam.rotation.order='YXZ';scene.add(cam);
+function size(){const c=ren.domElement,w=c.clientWidth,h=c.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',size);new ResizeObserver(size).observe(ren.domElement);size();
+scene.add(new T.HemisphereLight('#fff4d6','#7a6040',.85));
+const sun=new T.DirectionalLight('#fff',.45);sun.position.set(10,20,6);scene.add(sun);
+
+/* ---- แผนที่ ---- */
+function tex(base,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,64,64);draw(g);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const noise=g=>{for(let i=0;i<300;i++){g.fillStyle=R()<.5?'#0001':'#fff2';g.fillRect(R()*64,R()*64,2,2)}};
+const brick=g=>{noise(g);g.fillStyle='#0003';for(let y=0;y<64;y+=16){g.fillRect(0,y,64,2);g.fillRect(y%32?16:48,y,2,16)}};
+const wood=g=>{noise(g);g.strokeStyle='#4a2c10';g.lineWidth=7;g.strokeRect(0,0,64,64);g.beginPath();g.moveTo(0,0);g.lineTo(64,64);g.stroke()};
+const lam=o=>new T.MeshLambertMaterial(o);
+const stone=lam({map:tex('#c2a574',brick,3,2)}),crate=lam({map:tex('#a8743a',wood)}),dark=lam({map:tex('#a38a62',brick,2,2)});
+const moss=lam({map:tex('#6f7a58',brick,3,2)}),ruin=lam({map:tex('#8e8a6c',brick,3,2)}),lime=lam({map:tex('#d9c79c',brick,3,2)}),ochre=lam({map:tex('#b98d52',brick,3,2)});
+const flat=c=>lam({color:c}),leaf=flat('#2f6b34'),trunk=flat('#5a3d22'),gold=flat('#e3b33a'),water=new T.MeshPhongMaterial({color:'#1f8a9a',shininess:90,transparent:true,opacity:.8});
+const cyl=(x,z,r1,r2,h,m,y=0,n=8)=>add(new T.CylinderGeometry(r1,r2,h,n),m,x,y+h/2,z);
+const MAPS=[{n:'วิหารป่าโบราณ',floor:'#7d7b5a',sky:'#a9c4ad',out:moss,in:ruin,
+w:[[-24,16,20,2],[6,16,20,2],[32,16,8,2],[-16,-2,2,20],[18,-8,2,20],[-30,-10,10,2],[31,-12,10,2],[-4,-18,18,2],[1,2,14,2]],
+c:[[-31,-29,2],[-25,-20,1],[31,-28,2],[25,-20,1],[-26,28,2],[24,26,2],[8,8,1],[36,3,1]],
+d(){for(let i=-42;i<=42;i+=10)for(const[x,z]of[[i,-45],[i,45],[-45,i],[45,i]]){cyl(x,z,.5,.8,9,trunk);cyl(x,z,0,3.5,8,leaf,7)}
+for(const[x,z]of[[-6,-6],[6,-6],[-6,9],[8,26],[-10,24]])box(x,z,1.6,1.6,5,moss);
+[11,8,5].forEach((w,i)=>add(new T.BoxGeometry(w*2,4,w),ruin,0,8+i*4,-49));cyl(0,-44,0,1.5,3,gold,8,4)}},
+{n:'นครคลองอียิปต์',floor:'#cdb27c',sky:'#f0d6a8',out:ochre,in:lime,
+w:[[-26,20,16,2],[0,22,18,2],[26,20,16,2],[-18,2,2,18],[18,2,2,18],[-28,-10,12,2],[28,-10,12,2],[-8,-14,2,18],[8,-14,2,18],[0,6,12,2]],
+c:[[-31,-29,2],[-24,-21,1],[31,-28,2],[24,-30,1],[-9,28,2],[10,30,1],[30,6,2],[-32,8,2]],
+d(){add(new T.PlaneGeometry(78,6),water,0,.04,14).rotation.x=-Math.PI/2;
+for(const x of[-13,13])for(const z of[-24,28]){box(x,z,1.4,1.4,1,ochre);cyl(x,z,.25,.7,8,lime,1,4);cyl(x,z,0,.35,1,gold,9,4)}
+for(const[x,z,h]of[[-30,-62,30],[20,-70,38]])cyl(x,z,0,h*.8,h,ochre,0,4);
+for(const x of[-5,5]){box(x,-38,2,3,2,ochre);cyl(x,-38,.45,.6,2.4,black,2);add(new T.BoxGeometry(.7,.7,1.1),black,x,4.6,-37.7);for(const e of[-.22,.22])cyl(x+e,-38,0,.16,.8,gold,4.9,4)}}}];
+const SITES=[{t:'A',x:28,z:-24},{t:'B',x:-28,z:-24}];
+let world,boxes=[],solids=[],nodes=[];
+const blocked=(x,z,r,y=0)=>boxes.some(b=>x>b.a-r&&x<b.b+r&&z>b.c-r&&z<b.d+r&&b.h>y+.35);
+function add(geo,m,x,y,z){const o=new T.Mesh(geo,m);o.position.set(x,y,z);world.add(o);return o}
+function box(x,z,w,d,h,m){solids.push(add(new T.BoxGeometry(w,h,d),m,x,h/2,z));boxes.push({a:x-w/2,b:x+w/2,c:z-d/2,d:z+d/2,h})}
+function build(i){const M=MAPS[i];if(world)scene.remove(world);world=new T.Group();scene.add(world);boxes=[];solids=[];nodes=[];
+scene.background=new T.Color(M.sky);scene.fog=new T.Fog(M.sky,45,110);
+add(new T.PlaneGeometry(80,80),lam({map:tex(M.floor,noise,26,26)}),0,0,0).rotation.x=-Math.PI/2;
+[[0,-40,82,2],[0,40,82,2],[-40,0,2,82],[40,0,2,82]].forEach(v=>box(...v,7,M.out));
+M.w.forEach(v=>box(...v,4.5,M.in));M.c.forEach(([x,z,k])=>box(x,z,k*1.2,k*1.2,k*1.1,crate));M.d();
+SITES.forEach(S=>add(new T.PlaneGeometry(9,9),new T.MeshBasicMaterial({transparent:true,map:tex('#b5341f55',g=>{g.fillStyle='#fff';g.font='bold 44px sans-serif';g.textAlign='center';g.fillText(S.t,32,48)})}),S.x,.02,S.z).rotation.x=-Math.PI/2);
+for(let x=-36;x<=36;x+=4)for(let z=-36;z<=36;z+=4)if(!blocked(x,z,.6))nodes.push({x,z,n:[]});
+nodes.forEach(a=>nodes.forEach(b=>{if(Math.abs(a.x-b.x)+Math.abs(a.z-b.z)==4&&![.25,.5,.75].some(t=>blocked(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t,.5)))a.n.push(b)}))}
+const near=(x,z)=>nodes.reduce((a,c)=>Math.hypot(c.x-x,c.z-z)<Math.hypot(a.x-x,a.z-z)?c:a);
+function step(from,goal){const q=[goal],seen=new Set(q);for(const a of q)for(const n of a.n){if(n==from)return a;if(!seen.has(n)){seen.add(n);q.push(n)}}return from.n[R()*from.n.length|0]||from}
+/* ---- เสียง ---- */
+let ac,nb;
+function initAudio(){ac=new(window.AudioContext||window.webkitAudioContext)();nb=ac.createBuffer(1,ac.sampleRate*.3,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(R()*2-1)*Math.pow(1-i/d.length,3)}
+function bang(vol,freq){if(!ac)return;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=nb;f.type='lowpass';f.frequency.value=freq;g.gain.value=vol;s.connect(f).connect(g).connect(ac.destination);s.start()}
+function beep(f,t=0,v=.15){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+t;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(v,n);g.gain.exponentialRampToValueAtTime(.001,n+.07);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+.08)}
+
+/* ---- อาวุธ ---- */
+const W={ak:{name:'AK-47',mag:30,res:90,rate:.1,kick:.017,auto:1,snd:2600,rel:2.4},
+pistol:{name:'USP',mag:12,res:48,rate:.17,kick:.012,snd:4200,rel:1.7},
+knife:{name:'มีด',rate:.5,kick:0}};
+const black=lam({color:'#17191c'}),metal=lam({color:'#2b2d30'}),woodm=lam({color:'#8a4f22'}),skin=lam({color:'#c99a70'});
+function part(g,m,w,h,d,x,y,z){const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);g.add(o);return o}
+const vm=new T.Group();vm.scale.setScalar(.5);cam.add(vm);
+const models={ak:new T.Group(),pistol:new T.Group(),knife:new T.Group()};
+part(models.ak,metal,.07,.1,.6,0,0,0);part(models.ak,metal,.03,.03,.4,0,.02,-.48);part(models.ak,woodm,.08,.09,.2,0,-.01,-.3);part(models.ak,woodm,.07,.12,.25,0,-.04,.4);part(models.ak,metal,.05,.22,.09,0,-.14,-.08).rotation.x=-.35;
+part(models.pistol,metal,.07,.08,.3,0,0,0);part(models.pistol,metal,.06,.16,.08,0,-.1,.09);
+part(models.knife,lam({color:'#ddd'}),.02,.07,.34,0,.02,-.15);part(models.knife,metal,.05,.06,.16,0,0,.1);
+for(const k in models){part(models[k],skin,.1,.1,.2,0,-.12,.18);vm.add(models[k])}
+
+/* ---- ผู้เล่น / บอท ---- */
+const P={pos:new T.Vector3(),vy:0,yaw:0,pitch:0,hp:100,ar:0,money:3400,has:{ak:false},ammo:{},cur:'pistol',cd:0,rel:0,heat:0,ads:false,team:'CT',he:0,smoke:0,name:'คุณ'};
+const lens=new T.MeshPhongMaterial({color:'#0c1418',shininess:120,specular:'#9fe'});
+const LOOK={CT:['#26343f','#46545a','#2bd4c0'],T:['#8a6a45','#4b3b2a','#e0452f']};
+function operator(team){const g=new T.Group(),b={g,team},[c1,c2,c3]=LOOK[team].map(c=>lam({color:c}));
+const hit=(m,w,h,d,x,y,z,head)=>{part(g,m,w,h,d,x,y,z).userData={b,head}};
+for(const x of[-.16,.16]){hit(c1,.23,.82,.27,x,.41,0);part(g,black,.25,.2,.1,x,.46,.15);part(g,black,.27,.16,.36,x,.08,.04);part(g,c1,.17,.62,.2,x*2.8,1.14,0);part(g,black,.16,.16,.18,x*2.8,.76,.03)}
+hit(c1,.64,.66,.34,0,1.15,0);part(g,c2,.68,.5,.42,0,1.2,0);for(const x of[-.2,0,.2])part(g,c2,.17,.23,.12,x,1.04,.25);part(g,c3,.14,.08,.02,.2,1.36,.22);part(g,black,.66,.09,.38,0,.85,0);
+hit(black,.34,.34,.34,0,1.68,0,true);part(g,c2,.4,.14,.4,0,1.88,-.01);
+if(team=='CT'){for(const x of[-.085,.085]){const e=new T.Mesh(new T.SphereGeometry(.065,8,6),lens);e.position.set(x,1.72,.17);g.add(e)}const n=new T.Mesh(new T.CylinderGeometry(.07,.09,.13,8),c2);n.rotation.x=Math.PI/2;n.position.set(0,1.59,.22);g.add(n)}
+else{part(g,lam({color:'#c99a70'}),.26,.07,.02,0,1.72,.175);part(g,c3,.4,.12,.4,0,1.49,0)}
+part(g,metal,.09,.12,.8,.2,1.15,.42);b.fl=part(g,new T.MeshBasicMaterial({color:'#ffd34a'}),.18,.18,.18,.2,1.15,.92);b.fl.visible=false;return b}
+let winner='CT',bots=[],score={CT:0,T:0},round=0,time=0,freeze=0,state='menu',endT=0,shotAt=-99,clock0=0,bomb=null,carrier=null,prog=0,site=SITES[0],mySide='CT',fx=[];
+function give(k){P.ammo[k]=[W[k].mag,W[k].res]}
+const pos=a=>a==P?P.pos:a.g.position,all=()=>[P,...bots],alive=t=>all().filter(a=>a.hp>0&&a.team==t).length;
+function match(){score={CT:0,T:0};round=0;P.money=3400;P.hp=0;P.k=0;P.team=mySide;clearBots();
+for(const t of['CT','T'])for(let i=t==mySide?1:0;i<5;i++){const b=operator(t);b.i=i;botName(b);scene.add(b.g);bots.push(b)}if(NET)roster();newRound()}
+function clearBots(){bots.forEach(b=>scene.remove(b.g));bots=[]}
+function botName(b){b.remote=false;b.id=b.team+b.i;b.name='บอท '+b.team+(b.i+1)}
+function spawnMe(){fx.forEach(e=>scene.remove(e.o));fx=[];if(P.hp<=0){P.has.ak=false;P.ar=P.he=P.smoke=0;give('pistol')}
+P.hp=100;P.rel=P.vy=P.pitch=P.prog=0;P.ads=false;P.pos.set(NET?R()*8-4:0,0,P.team=='CT'?-33:34);P.yaw=P.team=='CT'?Math.PI:0;
+if(P.has.ak)give('ak');give('pistol');equip(P.has.ak?'ak':'pistol');$('#useb').style.display='none';
+note('รอบ '+round+(P.team=='T'?' — นำ C4 ไปวางที่จุด A หรือ B':' — ป้องกันจุด A และ B'),4)}
+function newRound(){round++;state='play';freeze=6;time=115;bomb=null;bombMesh.visible=false;site=SITES[R()*2|0];spawnMe();
+bots.forEach(b=>{const n=near((b.i-2)*4,b.team=='CT'?-33:34);b.g.position.set(n.x,0,n.z);b.g.rotation.set(0,b.team=='CT'?0:Math.PI,0);b.node=b.to=n;b.hp=100;b.ar=0;b.see=b.cd=b.prog=0;b.last=null});
+const ts=all().filter(a=>a.team=='T');carrier=ts[R()*ts.length|0]}
+const bombMesh=new T.Mesh(new T.BoxGeometry(.5,.25,.35),new T.MeshBasicMaterial({color:'#d22'}));bombMesh.visible=false;scene.add(bombMesh);
+let msgT=0;function note(t,s=3){$('#msg').textContent=t;msgT=s}
+function feed(t){if(NET&&NET.host)NET.feed=[...NET.feed.slice(-3),[++NET.fseq,t]];const d=document.createElement('div');d.textContent=t;$('#feed').append(d);setTimeout(()=>d.remove(),4000)}
+function equip(k){P.cur=k;P.rel=0;P.cd=.3;P.ads=false;for(const m in models)models[m].visible=m==k}
+function reload(){const w=W[P.cur],a=P.ammo[P.cur];if(!a||P.rel||a[0]==w.mag||!a[1]||P.hp<=0)return;P.rel=w.rel;P.ads=false;beep(300);beep(180,w.rel*.5);beep(520,w.rel*.85)}
+function end(t,why){if(state!='play')return;state='end';winner=t;endT=4;score[t]++;const win=t==P.team;P.money=Math.min(16000,P.money+(win?3250:1900));note((win?'ชนะรอบนี้! ':'แพ้รอบนี้ ')+why,4);$('#buy').style.display='none'}
+function hurt(v,d,by,how){if(v.hp<=0)return;if(v==P){if(P.ar>0){P.ar=Math.max(0,P.ar-d*.5);d*=.6}$('#hurt').style.opacity=1}
+v.hp=Math.max(0,Math.ceil(v.hp-d));if(v.hp)return;
+if(v!=P){v.g.rotation.x=-Math.PI/2;v.g.position.y=.25;v.fl.visible=false}
+if(by.team!=v.team)by.k=(by.k||0)+1;if(by==P&&v.team!=P.team)P.money=Math.min(16000,P.money+300);feed(by.name+' ['+how+'] '+v.name);
+if(carrier==v)carrier=all().find(b=>b.team=='T'&&b.hp>0);
+if(!alive('CT'))end('T','CT ตายหมด');else if(!alive('T')&&!bomb)end('CT','T ตายหมด')}
+const ray=new T.Raycaster(),v=new T.Vector3();
+function shoot(){const k=P.cur,w=W[k],a=P.ammo[k];if(P.cd>0||P.rel||freeze>0||P.hp<=0)return;
+if(a&&!a[0]){beep(900,0,.08);P.cd=.3;reload();return}
+P.cd=w.rate;if(a){a[0]--;shotAt=clock0;if(NET)NET.sh=(NET.sh||0)+1;bang(.6,w.snd)}else bang(.15,900);
+const sp=a?(.003+P.heat*.035+(moving?.025:0)+(P.vy?.05:0))*(P.ads?.35:1):0;
+cam.getWorldDirection(v);v.x+=(R()-.5)*sp;v.y+=(R()-.5)*sp;v.z+=(R()-.5)*sp;
+ray.set(cam.position,v.normalize());ray.far=a?120:2.4;
+const h=ray.intersectObjects(solids.concat(...bots.filter(b=>b.hp>0).map(b=>b.g.children.filter(o=>o.userData.b))))[0];
+if(h&&h.object.userData.b){const{b,head}=h.object.userData;if(b.team!=P.team){beep(head?1500:700,0,.1);b.see=Math.max(b.see,.4);isClient()?send(['hit',b.id,head?1:0,a?0:1]):hurt(b,head?100:a?25:50,P,w.name+(head?' HEADSHOT':''))}}
+P.pitch+=w.kick*(P.ads?.6:1);P.yaw+=(R()-.5)*w.kick;P.heat=Math.min(1,P.heat+(a?.18:0));vm.position.z=.07;
+if(a&&!a[0])reload()}
+function toss(by,k,x,y,z,dx,dy,dz){const o=new T.Mesh(new T.SphereGeometry(.14,8,6),k=='he'?woodm:metal);o.position.set(x,y,z);scene.add(o);fx.push({o,k,by,d:new T.Vector3(dx,dy,dz),t:1.8});
+if(NET&&NET.host)NET.throws=[...NET.throws.slice(-3),[++NET.seq,by==P?me():by.id,k,x,y,z,dx,dy,dz].map(n=>n.toFixed?+n.toFixed(1):n)]}
+function nade(k){if(!P[k]||freeze>0||P.hp<=0)return;P[k]--;const p=cam.position,d=cam.getWorldDirection(new T.Vector3()).multiplyScalar(17),a=[k,p.x,p.y,p.z,d.x,d.y+3,d.z];toss(P,...a);if(isClient())send(['nd',...a])}
+function effects(dt){for(const e of[...fx]){e.t-=dt;const p=e.o.position;
+if(e.d){e.d.y-=16*dt;const x=p.x+e.d.x*dt,z=p.z+e.d.z*dt;if(blocked(x,p.z,.15,p.y))e.d.x*=-.4;else p.x=x;if(blocked(p.x,z,.15,p.y))e.d.z*=-.4;else p.z=z;p.y+=e.d.y*dt;if(p.y<.15){p.y=.15;e.d.y*=-.4;e.d.x*=.7;e.d.z*=.7}}
+if(e.t>0)continue;scene.remove(e.o);fx.splice(fx.indexOf(e),1);
+if(e.k=='he'){bang(1,500);const f=new T.Mesh(new T.SphereGeometry(3,10,8),new T.MeshBasicMaterial({color:'#ffb340',transparent:true,opacity:.7}));f.position.copy(p);scene.add(f);fx.push({o:f,t:.15});
+if(!isClient())all().forEach(a=>{const d=Math.hypot(pos(a).x-p.x,pos(a).z-p.z);if(d<8&&(a==e.by||a.team!=e.by.team)&&sight(p,pos(a),1))hurt(a,98*(1-d/8),e.by,'ระเบิด')})}
+if(e.k=='smoke'){bang(.3,1200);const g=new T.Group(),m=lam({color:'#b9bdbf',transparent:true,opacity:.93,side:T.DoubleSide,depthWrite:false});for(let i=0;i<9;i++){const q=new T.Mesh(new T.SphereGeometry(2.3,10,8),m);q.position.set((R()-.5)*4,R()*2,(R()-.5)*4);g.add(q)}g.position.set(p.x,1,p.z);scene.add(g);fx.push({o:g,k:'cloud',t:14})}}}
+function sight(a,b,free){const e=new T.Vector3(a.x,1.6,a.z),d=new T.Vector3(b.x,b.y+1.3,b.z).sub(e),len=d.length();ray.set(e,d.normalize());ray.far=len;
+if(!free&&fx.some(f=>f.k=='cloud'&&ray.ray.distanceSqToPoint(f.o.position)<12&&f.o.position.distanceTo(e)<len+4))return false;return len<50&&!ray.intersectObjects(solids).length}
+function setBomb(x,z,t){bomb={x,z,t};bombMesh.position.set(x,.15,z);bombMesh.visible=true}
+function plant(x,z){setBomb(x,z,40);carrier=null;note('วางระเบิดแล้ว! เหลือ 40 วินาที')}
+function botAI(b,dt){if(b.hp<=0||b.remote)return;const p=b.g.position;b.fl.visible=clock0-b.shot<.07;
+let foe,dist=1e9;for(const a of all())if(a.hp>0&&a.team!=b.team){const q=pos(a),d=Math.hypot(q.x-p.x,q.z-p.z),f=(Math.sin(b.g.rotation.y)*(q.x-p.x)+Math.cos(b.g.rotation.y)*(q.z-p.z))/d;if(d<dist&&(b.see>0||f>-.1||d<10||a==P&&clock0-shotAt<.5&&d<30)&&sight(p,q)){foe=a;dist=d}}
+const face=q=>b.g.rotation.set(0,Math.atan2(q.x-p.x,q.z-p.z),0),walk=(dx,dz,v)=>{const x=p.x+dx*v*dt,z=p.z+dz*v*dt;if(!blocked(x,z,.4)){p.x=x;p.z=z;return true}};
+if(foe){const q=pos(foe);face(q);b.see+=dt;b.cd-=dt;b.last={x:q.x,z:q.z,t:4};
+if(!b.side||R()<dt*2)b.side=R()<.5?1:-1;if(!walk((q.z-p.z)/dist*b.side,(p.x-q.x)/dist*b.side,2.4))b.side*=-1;
+if(b.see>.3&&b.cd<=0){b.n=(b.n||0)+1;b.cd=b.n%4?.14:.45;b.shot=clock0;bang(Math.max(.04,.3-Math.hypot(p.x-P.pos.x,p.z-P.pos.z)*.007),1800);if(R()<Math.max(.12,.55-dist*.01))hurt(foe,R()<.1?100:12+R()*10,b,'ปืน')}return}
+b.see=0;
+if(bomb&&b.team=='CT'&&Math.hypot(p.x-bomb.x,p.z-bomb.z)<3){b.prog+=dt;if(b.prog>7)end('CT',b.name+' กู้ระเบิดสำเร็จ');return}
+if(!bomb&&carrier==b&&Math.hypot(p.x-site.x,p.z-site.z)<4){b.prog+=dt;if(b.prog>3)plant(p.x,p.z);return}b.prog=0;
+if(b.last&&(b.last.t-=dt)<0)b.last=null;
+const t=b.to,dx=t.x-p.x,dz=t.z-p.z,l=Math.hypot(dx,dz);
+if(l<.3){const g=bomb||(carrier!=b&&b.last)||(b.team=='T'?site:SITES[b.i%2]),gn=near(g.x,g.z),away=Math.hypot(t.x-gn.x,t.z-gn.z);b.node=t;b.to=away>(carrier==b?1:6)?step(t,gn):t.n[R()*t.n.length|0]||t}
+else{p.x+=dx/l*4*dt;p.z+=dz/l*4*dt;face(t)}}
+const canUse=a=>{const p=pos(a);return a.hp<=0?0:!bomb?(carrier==a&&SITES.some(S=>Math.hypot(p.x-S.x,p.z-S.z)<5)?3:0):a.team=='CT'&&Math.hypot(p.x-bomb.x,p.z-bomb.z)<2.5?7:0};
+function objective(dt){if(bomb){bomb.t-=dt;if((bomb.t%1)>.93)beep(1100,0,.04);if(bomb.t<=0){bang(1,300);end('T','ระเบิดทำงาน')}}else if((time-=dt)<=0)end('CT','หมดเวลา');
+P.using=using&&!moving;for(const a of[P,...bots.filter(b=>b.remote)]){const need=canUse(a);if(need&&a.using){a.prog=(a.prog||0)+dt;if(a.prog>=need){a.prog=0;if(need==3)plant(pos(a).x,pos(a).z);else end('CT',a.name+' กู้ระเบิดสำเร็จ')}}else a.prog=0}}
+/* ---- ร้านค้า ---- */
+const shop=[['AK-47',2700,()=>{P.has.ak=true;give('ak');equip('ak')},()=>P.has.ak],
+['เกราะ 100',650,()=>{P.ar=100;if(isClient())send(['ar'])},()=>P.ar>=100],
+['ระเบิดสังหาร',300,()=>P.he=1,()=>P.he>0],
+['ระเบิดควัน',300,()=>P.smoke=1,()=>P.smoke>0],
+['เติมกระสุน',300,()=>{for(const k in P.ammo)give(k)},()=>false]];
+const canBuy=()=>state=='play'&&time>95&&!bomb&&P.hp>0;
+function openBuy(){if(!canBuy())return note('หมดเวลาซื้อแล้ว',1.5);const m=$('#buy');m.style.display='flex';m.innerHTML='<h2>ร้านค้า — $'+P.money+'</h2>';
+shop.concat([['ปิด',0]]).forEach(([n,c,f,own])=>{const e=document.createElement('button');e.textContent=c?n+'  $'+c+(own()?' (มีแล้ว)':''):n;if(c&&(own()||P.money<c))e.style.opacity=.4;
+e.onclick=()=>{if(!c)return m.style.display='none';if(own()||P.money<c)return;P.money-=c;f();beep(800);openBuy()};m.append(e)})}
+
+/* ---- เมนู ---- */
+const cfg={sens:1,size:1,pos:{}};try{Object.assign(cfg,JSON.parse(localStorage.getItem('ds')))}catch(e){}cfg.edit=false;
+const save=()=>{try{localStorage.setItem('ds',JSON.stringify(cfg))}catch(e){}};
+document.querySelectorAll('.b').forEach(e=>e.dataset.css=e.getAttribute('style'));
+function apply(){document.querySelectorAll('.b').forEach(e=>{e.style.scale=cfg.size;const p=cfg.pos[e.dataset.a];if(p)Object.assign(e.style,{left:p[0]+'%',top:p[1]+'%',right:'auto',bottom:'auto'})})}apply();
+let paused=false,using=false;
+function menu(title,rows){const m=$('#start');m.style.display='flex';m.innerHTML='<h1>'+title+'</h1>';for(const r of rows){const d=document.createElement('div');for(const[t,f]of r){const e=document.createElement(f?'button':'span');e.textContent=t;if(f)e.onclick=f;d.append(e)}m.append(d)}}
+const ui=on=>{$('#ui').style.display=$('#cross').style.display=on?'':'none'};
+const hide=()=>{ui(true);$('#start').style.display='none';paused=false};
+function home(){if(NET){NET.r.leave().catch(()=>{});NET=null}P.name='คุณ';ui(false);state='menu';paused=false;menu('DUST STRIKE',[[['เล่นกับบอท 5v5',side],['เล่นกับเพื่อน',online]],[['ตั้งค่า',()=>settings(home)]]])}
+function side(){menu('เลือกฝั่ง',[[['CT ต่อต้านก่อการร้าย',()=>{mySide='CT';vote()}]],[['T ผู้ก่อการร้าย',()=>{mySide='T';vote()}]]])}
+function vote(){menu('โหวตด่าน',MAPS.map((M,i)=>[[M.n,()=>{const n=[0,0];n[i]++;for(let k=0;k<4;k++)n[R()*2|0]++;const w=n[0]>n[1]?0:1;
+mapI=w;menu('ผลโหวต',[[[MAPS[0].n+' '+n[0]+' : '+n[1]+' '+MAPS[1].n]],[['ลุยด่าน'+MAPS[w].n,()=>{if(!ac)initAudio();try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}hide();build(w);match()}]]])}]]))}
+function settings(back){const set=(k,d)=>{cfg[k]=Math.round(Math.max(.4,Math.min(2.5,cfg[k]+d))*10)/10;apply();save();settings(back)};
+menu('ตั้งค่า',[[['ความไวการหัน '+cfg.sens],['−',()=>set('sens',-.1)],['+',()=>set('sens',.1)]],[['ขนาดปุ่ม '+cfg.size],['−',()=>set('size',-.1)],['+',()=>set('size',.1)]],
+[['ย้ายตำแหน่งปุ่ม',()=>{cfg.edit=back;hide();paused=true;$('#done').style.display=$('#useb').style.display='flex'}],['รีเซ็ต',()=>{cfg.pos={};save();document.querySelectorAll('.b').forEach(e=>{if(e.dataset.a!='done')e.style.cssText=e.dataset.css});apply();settings(back)}]],
+[['กลับ',back]].concat(back==home?[]:[['ออกเมนูหลัก',home]])])}
+/* ---- ออนไลน์ (หัวห้องเป็นผู้คำนวณเกม) ---- */
+let NET=null,myName='ผู้เล่น'+(10+R()*90|0),mapI=0;
+const isClient=()=>NET&&!NET.host,me=()=>NET.r.peers().find(p=>p.sameTab)?.peer;
+const others=()=>NET.r.peers().filter(p=>!p.sameTab&&p.presence.n&&!NET.kicked.includes(p.peer)),hostPeer=()=>others().find(p=>p.presence.h);
+const nm=v=>String(v).slice(0,14),TAUNTS=['กระจอก! 😂','ยิงให้โดนหน่อยเพื่อน','ขอบใจที่เป็นเป้า','แบกไม่ไหวแล้วนะ','GG EZ'];
+function send(e){if(NET)NET.out=[...NET.out.slice(-7),[++NET.seq,...e]]}
+function leave(why){const n=NET;NET=null;if(n)n.r.leave().catch(()=>{});home();if(why)menu(why,[[['กลับ',home]]])}
+/* ---- ต่อกันตรงผ่าน PeerJS: หัวห้องรับและกระจายสถานะ ---- */
+let mic=null;
+function p2p(code,host){return new Promise((ok,no)=>{const hid='duststrike-th-'+code,peer=host?new Peer(hid):new Peer(),conns=new Map(),mine={},called=new Set();let list=[],conn;
+const self=()=>({sameTab:true,peer:peer.id,presence:mine});
+const room={peers:()=>host?[self(),...[...conns.values()].map(c=>({peer:c.peer,presence:c.pr||{}}))]:[self(),...list.filter(p=>p.peer!=peer.id)],
+presence(o){Object.assign(mine,o);if(host){const all=room.peers().map(p=>({peer:p.peer,presence:p.presence}));conns.forEach(c=>c.open&&c.send(all))}else if(conn&&conn.open)conn.send(mine);return Promise.resolve()},
+talk(){if(!mic)return;for(const p of room.peers())if(p.peer!=peer.id&&!called.has(p.peer)){called.add(p.peer);peer.call(p.peer,mic)}},
+leave(){peer.destroy();return Promise.resolve()}};
+peer.on('call',c=>{c.answer();c.on('stream',st=>{const a=new Audio();a.srcObject=st;a.play().catch(()=>{})})});
+peer.on('error',e=>{no(e)});setTimeout(()=>no(),12000);
+peer.on('open',()=>{if(host)return ok(room);conn=peer.connect(hid,{serialization:'json',reliable:true});conn.on('open',()=>ok(room));conn.on('data',d=>list=d);conn.on('close',()=>list=[])});
+peer.on('connection',c=>{c.on('open',()=>{if(conns.size>=9)return c.close();conns.set(c.peer,c)});c.on('data',d=>c.pr=d);c.on('close',()=>conns.delete(c.peer))})})}
+async function toggleMic(){const b=$('#micb');if(!NET)return note('ไมค์ใช้ได้เฉพาะตอนเล่นกับเพื่อน',2);
+try{if(!mic){mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});mic.getTracks()[0].enabled=false}const t=mic.getTracks()[0];t.enabled=!t.enabled;b.textContent=t.enabled?'🎤':'🔇';NET.r.talk()}catch(e){note('เปิดไมค์ไม่ได้ ตรวจสิทธิ์ไมโครโฟน',3)}}
+async function enter(code,host){menu('กำลังเชื่อมต่อ…',[]);let r;try{r=await p2p(code,host)}catch(e){}
+if(!r)return menu('เชื่อมต่อไม่ได้',[[['ตรวจรหัสห้องและอินเทอร์เน็ต แล้วลองใหม่']],[['กลับ',home]]]);
+const n=NET={r,code,host,out:[],seq:0,team:'CT',map:0,kicked:[],t:0,throws:[],feed:[],fseq:0,seen:0,fseen:0,auto:true};
+r.presence({n:myName,h:host?1:null});
+setTimeout(()=>{if(NET!=n)return;if(!host&&!hostPeer())return leave('ไม่พบห้อง '+code);const o=others();if(o.length>9)return leave('ห้องเต็ม');n.team=o.filter(p=>p.presence.t=='CT').length<=o.filter(p=>p.presence.t=='T').length?'CT':'T';n.ready=true},4000)}
+function keypad(c=''){menu('รหัสห้อง '+(c+'____').slice(0,4),[[1,2,3,4,5],[6,7,8,9,0]].map(r=>r.map(d=>[d,()=>{const x=c+d;x.length<4?keypad(x):enter(x,false)}])).concat([[['กลับ',online]]]))}
+function online(){menu('เล่นกับเพื่อน',[[['สร้างห้อง',()=>enter(String(1000+R()*9000|0),true)],['ใส่รหัสห้อง',()=>keypad()]],[['กลับ',home]]]);
+const i=document.createElement('input');i.value=myName;i.maxLength=14;i.oninput=()=>myName=i.value||'ผู้เล่น';$('#start').append(i)}
+function startMatch(){const v=[0,0];v[NET.map]+=1.5;others().forEach(p=>v[p.presence.v?1:0]++);mapI=v[1]>v[0]?1:0;NET.playing=true;NET.auto=false;mySide=NET.team;P.name=myName;hide();build(mapI);match()}
+function lobby(){const n=NET,o=others(),list=[{n:myName,t:n.team,h:n.host,me:1},...o.map(p=>({n:nm(p.presence.n),t:p.presence.t,h:p.presence.h,id:p.peer}))];
+if(n.host&&n.auto&&list.length>=10)return startMatch();
+const sig=JSON.stringify([list,n.map]);if(sig==n.sig)return;n.sig=sig;
+menu('ห้อง '+n.code,[...['CT','T'].map(t=>[[t+':'],...list.filter(p=>p.t==t).map(p=>[(p.h?'👑 ':'')+p.n+(p.me?' (คุณ)':'')+(n.host&&!p.me?' ✕เตะ':''),n.host&&!p.me?()=>{n.kicked.push(p.id);n.sig=0}:null])]),
+[['ย้ายทีม',()=>{n.team=n.team=='CT'?'T':'CT';if(list.filter(p=>p.t==n.team).length>4)n.team=n.team=='CT'?'T':'CT'}],['โหวตด่าน: '+MAPS[n.map].n,()=>n.map=1-n.map]],
+[n.host?['เริ่มเกม (บอทเติมที่ว่าง)',startMatch]:['รอหัวห้องเริ่มเกม'],['ออกจากห้อง',()=>leave()]]])}
+function roster(){const o=others();for(const b of bots)if(b.remote&&!o.some(p=>p.peer==b.id)){const was=b.id;botName(b);b.node=b.to=near(b.g.position.x,b.g.position.z);if(carrier&&carrier.id==was)carrier=b}
+for(const p of o){let b=bots.find(x=>x.id==p.peer);if(!b){b=bots.find(x=>!x.remote&&x.team==p.presence.t)||bots.find(x=>!x.remote);if(!b)continue;b.remote=true;b.id=p.peer;b.seen=Math.max(0,...(p.presence.o||[]).map(e=>e[0]))}
+const q=p.presence;b.name=nm(q.n);b.using=q.u;if(q.sh!=b.sh){b.sh=q.sh;b.shot=clock0}
+if(b.hp>0&&Array.isArray(q.p)&&freeze<=0){b.g.position.set(+q.p[0]||0,+q.p[1]||0,+q.p[2]||0);b.g.rotation.set(0,(+q.p[3]||0)+Math.PI,0)}
+for(const[n,type,...a]of q.o||[]){if(n<=b.seen)continue;b.seen=n;if(type=='say')feed(b.name+': '+TAUNTS[a[0]%5]);if(type=='ar')b.ar=100;if(type=='nd'&&b.hp>0)toss(b,...a);
+if(type=='hit'&&b.hp>0){const v=all().find(x=>(x==P?me():x.id)==a[0]);if(v&&v.team!=b.team)hurt(v,a[1]?100:a[2]?50:25,b,a[1]?'HEADSHOT':'ยิง')}}}}
+const f1=n=>+n.toFixed(1),idOf=a=>a==P?me():a.id;
+const snap=()=>({m:mapI,r:round,sc:[score.CT,score.T],st:state,w:winner,fz:f1(freeze),tm:f1(time),bm:bomb?[f1(bomb.x),f1(bomb.z),f1(bomb.t)]:0,c:carrier?idOf(carrier):0,g:NET.throws,f:NET.feed,
+a:all().map(a=>{const p=pos(a);return[idOf(a),f1(p.x),f1(p.z),f1(a==P?P.yaw+Math.PI:a.g.rotation.y),a.hp,a.team=='CT'?0:1,a!=P&&clock0-a.shot<.1?1:0,a.k||0,Math.ceil(a.ar||0),f1(a.prog||0),a==P?f1(P.pos.y):f1(p.y)]})});
+function receive(S){const n=NET,id=me();if(!n.playing){n.playing=true;mapI=S.m?1:0;hide();build(mapI);clearBots();round=0;P.money=3400;P.hp=0}
+const my=S.a.find(a=>a[0]==id);if(my)P.team=my[5]?'T':'CT';
+if(S.r!=round){round=S.r;spawnMe();n.k=my?my[7]:0}
+if(S.st=='end'&&state!='end'){const win=S.w==P.team;P.money=Math.min(16000,P.money+(win?3250:1900));note(win?'ชนะรอบนี้!':'แพ้รอบนี้',4)}
+state=S.st;score={CT:S.sc[0],T:S.sc[1]};freeze=S.fz;time=S.tm;carrier=S.c==id?P:null;if(S.bm)setBomb(...S.bm);else{bomb=null;bombMesh.visible=false}
+if(my){if(my[4]<P.hp)$('#hurt').style.opacity=1;P.hp=my[4];P.ar=my[8];P.prog=my[9];P.money+=300*(my[7]-n.k);n.k=my[7]}else P.hp=0;
+bots=bots.filter(b=>{const ok=S.a.some(a=>a[0]==b.id&&a[0]!=id);if(!ok)scene.remove(b.g);return ok});
+for(const a of S.a){if(a[0]==id)continue;const t=a[5]?'T':'CT';let b=bots.find(x=>x.id==a[0]);if(b&&b.team!=t){scene.remove(b.g);bots.splice(bots.indexOf(b),1);b=0}
+if(!b){b=operator(t);b.id=a[0];b.goal=new T.Vector3(a[1],0,a[2]);b.g.position.copy(b.goal);scene.add(b.g);bots.push(b)}
+b.hp=a[4];b.goal.set(a[1],a[4]>0?a[10]:.25,a[2]);b.g.rotation.set(a[4]>0?0:-Math.PI/2,a[3],0);b.fl.visible=!!a[6]}
+for(const[k,by,...a]of S.g){if(k<=n.seen)continue;n.seen=k;const b=bots.find(x=>x.id==by);if(b)toss(b,...a)}
+for(const[k,t]of S.f){if(k<=n.fseen)continue;n.fseen=k;feed(String(t))}}
+function netTick(dt){const n=NET;if(!n||!n.ready||(n.t+=dt)<.07)return;n.t=0;n.r.talk();
+if(n.host){if(n.playing)roster();n.r.presence({n:myName,h:1,t:n.team,k:n.kicked,s:n.playing?snap():null}).catch(()=>{});if(!n.playing)lobby();return}
+const p=P.pos;n.r.presence({n:myName,t:n.team,v:n.map,o:n.out,sh:n.sh||0,u:using&&!moving?1:0,p:[f1(p.x),f1(p.y),f1(p.z),f1(P.yaw)]}).catch(()=>{});
+const h=hostPeer();if(!h)return leave('หัวห้องออกจากห้องแล้ว');if((h.presence.k||[]).includes(me()))return leave('คุณถูกเตะออกจากห้อง');
+if(h.presence.s)receive(h.presence.s);else{if(n.playing){n.playing=false;n.sig=0;state='menu';ui(false);clearBots()}lobby()}}
+const touch=new Map();let jx=0,jy=0,firing=false,trigger=false,moving=false;
+addEventListener('pointerdown',e=>{if(e.target.closest('.m'))return;e.preventDefault();
+if(cfg.edit){const b=e.target.closest('.b');if(!b)return;if(b.id=='done'){const back=cfg.edit;cfg.edit=false;b.style.display='none';save();settings(back);if(state=='menu')ui(false)}else touch.set(e.pointerId,{role:'drag',b});return}
+if(state=='menu'||paused)return;
+const a=e.target.dataset.a,t={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,role:a||(e.clientX<innerWidth/2?'move':'look')};
+if(t.role=='move'&&[...touch.values()].some(o=>o.role=='move'))return;touch.set(e.pointerId,t);
+if(a=='fire'){firing=trigger=true}
+if(a=='ads'&&P.cur!='knife'&&!P.rel)P.ads=!P.ads;
+if(a=='jump'&&P.vy==0&&freeze<=0)P.vy=6;
+if(a=='reload')reload();
+if(a=='he'||a=='smoke')nade(a);
+if(a=='mic')toggleMic();
+if(a=='say'&&clock0-(P.said||0)>2){P.said=clock0;const i=R()*5|0;if(isClient())send(['say',i]);else feed((NET?myName:'คุณ')+': '+TAUNTS[i])}if(a=='use')using=true;
+if(a=='set'){paused=true;settings(hide)}
+if(a=='swap'&&P.hp>0){const l=(P.has.ak?['ak']:[]).concat('pistol','knife');equip(l[(l.indexOf(P.cur)+1)%l.length])}
+if(a=='buy')openBuy();
+if(t.role=='move'){for(const[s,x,y]of[['#joy',t.sx,t.sy],['#knob',t.sx,t.sy]]){const r=$('#ui').getBoundingClientRect();Object.assign($(s).style,{display:'block',left:x-r.left+'px',top:y-r.top+'px'})}}},{passive:false});
+addEventListener('pointermove',e=>{const t=touch.get(e.pointerId);if(!t)return;const dx=e.clientX-t.x,dy=e.clientY-t.y;t.x=e.clientX;t.y=e.clientY;
+if(t.role=='drag'){const r=$('#ui').getBoundingClientRect(),p=[(t.x-r.left-27)/r.width*100,(t.y-r.top-27)/r.height*100];cfg.pos[t.b.dataset.a]=p;apply();return}
+if(t.role=='move'){let x=t.x-t.sx,y=t.y-t.sy;const l=Math.max(1,Math.hypot(x,y)/50);x/=l;y/=l;jx=x/50;jy=y/50;$('#knob').style.transform=`translate(${x}px,${y}px)`}
+else if((t.role=='look'||t.role=='fire')&&P.hp>0){const s=(P.ads?.0025:.0055)*cfg.sens;P.yaw-=dx*s;P.pitch=Math.max(-1.4,Math.min(1.4,P.pitch-dy*s))}});
+function up(e){const t=touch.get(e.pointerId);if(!t)return;touch.delete(e.pointerId);if(t.role=='fire')firing=false;if(t.role=='use')using=false;if(t.role=='move'){jx=jy=0;$('#joy').style.display=$('#knob').style.display='none';$('#knob').style.transform=''}}
+addEventListener('pointerup',up);addEventListener('pointercancel',up);
+addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+/* ---- ลูปเกม ---- */
+let last=performance.now(),hud=0;
+function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,(now-last)/1000);last=now;
+if(innerHeight>innerWidth)return;
+netTick(dt);if(state=='menu'){clock0+=dt;hero.g.visible=true;hero.g.rotation.y=Math.sin(clock0*.6)*.5;cam.position.set(0,1.4,23);cam.rotation.set(0,0,0);hero.g.position.set(.9,0,20.4);vm.visible=false}
+else if(!paused||NET){hero.g.visible=false;clock0+=dt;
+if(isClient())bots.forEach(b=>b.g.position.lerp(b.goal,.25));else if(freeze>0)freeze-=dt;else if(state=='play'){bots.forEach(b=>botAI(b,dt));objective(dt)}
+if(freeze<=0)effects(dt);
+if(!isClient()&&state=='end'&&(endT-=dt)<=0){if(score.CT>=8||score.T>=8){if(NET){NET.playing=false;NET.sig=0;state='menu';ui(false);clearBots()}else home();return}newRound()}
+const need=canUse(P);$('#useb').style.display=need||cfg.edit?'flex':'none';if(need&&P.prog>0)note((need==3?'กำลังวาง ':'กำลังกู้ ')+Math.min(100,P.prog/need*100|0)+'%',.2);
+P.cd-=dt;P.heat=Math.max(0,P.heat-dt*1.6);
+if(P.rel&&(P.rel-=dt)<=0){P.rel=0;const a=P.ammo[P.cur],n=Math.min(W[P.cur].mag-a[0],a[1]);a[0]+=n;a[1]-=n}
+moving=P.hp>0&&freeze<=0&&Math.hypot(jx,jy)>.15;
+if(moving){const s=(P.cur=='knife'?6.5:P.ads?2.8:5)*dt,sin=Math.sin(P.yaw),cos=Math.cos(P.yaw),mx=(jx*cos+jy*sin)*s,mz=(jy*cos-jx*sin)*s;
+if(!blocked(P.pos.x+mx,P.pos.z,.4,P.pos.y))P.pos.x+=mx;if(!blocked(P.pos.x,P.pos.z+mz,.4,P.pos.y))P.pos.z+=mz}
+let g=0;for(const b of boxes)if(P.pos.x>b.a-.4&&P.pos.x<b.b+.4&&P.pos.z>b.c-.4&&P.pos.z<b.d+.4&&b.h<=P.pos.y+.35)g=Math.max(g,b.h);
+P.vy-=16*dt;P.pos.y+=P.vy*dt;if(P.pos.y<=g){P.pos.y=g;P.vy=0}
+cam.position.set(P.pos.x,P.pos.y+(P.hp>0?1.65:.4),P.pos.z);cam.rotation.set(P.pitch,P.yaw,0);cam.updateMatrixWorld();
+if(trigger||firing&&W[P.cur].auto)shoot();trigger=false;
+const fov=P.ads?42:72;if(Math.abs(cam.fov-fov)>.1){cam.fov+=(fov-cam.fov)*Math.min(1,dt*14);cam.updateProjectionMatrix()}
+vm.visible=P.hp>0;vm.position.x+=((P.ads?0:.13)-vm.position.x)*.25;vm.position.y=(P.ads?-.07:-.12)-(P.rel?.1:0)+(moving?Math.sin(clock0*11)*.006:0);
+vm.position.z+=(-.3-vm.position.z)*.2;
+$('#hurt').style.opacity=Math.max(0,$('#hurt').style.opacity-dt*2);
+if((msgT-=dt)<0)$('#msg').textContent='';
+if((hud+=dt)>.1){hud=0;const a=P.ammo[P.cur];
+$('#stat').textContent='✚ '+P.hp+'  ⛨ '+Math.ceil(P.ar);
+$('#ammo').textContent=W[P.cur].name+(a?'  '+a[0]+' / '+a[1]:'')+(P.rel?'  รีโหลด…':'');
+$('#money').textContent='$'+P.money;
+const s=Math.max(0,Math.ceil(time));
+$('#heb').textContent='บึ้ม '+P.he;$('#smb').textContent='ควัน '+P.smoke;
+$('#top').textContent='CT '+score.CT+' ('+alive('CT')+')'+'   '+(freeze>0?'เริ่มใน '+Math.ceil(freeze):bomb?'💣 '+Math.ceil(bomb.t):(s/60|0)+':'+String(s%60).padStart(2,'0'))+'   ('+alive('T')+') '+score.T+' T';
+$('#buyb').style.display=canBuy()?'flex':'none'}}
+ren.render(scene,cam)}
+build(0);const hero=operator('CT');scene.add(hero.g);home();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
